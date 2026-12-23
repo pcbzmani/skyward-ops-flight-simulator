@@ -12,6 +12,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { AIRCRAFT_FLEET, type AircraftSpec } from '../data/aircraft';
+import { Aircraft3DPreview } from './Aircraft3DPreview';
 import { soundEngine } from '../audio/soundEngine';
 
 interface FleetModalProps {
@@ -253,6 +254,9 @@ export const FleetModal: React.FC<FleetModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Interactive 3D Hangar Model Viewer */}
+          <Aircraft3DPreview spec={selected} />
 
           {/* Visual Cabin Cross Section */}
           <CabinCrossSection spec={selected} />

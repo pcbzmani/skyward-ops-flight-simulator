@@ -1,6 +1,6 @@
 # ✈️ Skyward Ops — Full-Flight Pilot Simulator
 
-An interactive, open-source commercial aviation simulation game built for **mobile and laptop** browsers (PWA-ready for Google Play Store packaging). Experience and learn every real-world stage of a commercial flight — from flight dispatch and passenger security screening to ATC clearances, V1/VR takeoff, storm-radar cruise, and ILS landing.
+An interactive, open-source **3D WebGL** commercial aviation simulation game (powered by **Three.js + React + TypeScript**) built for **mobile and laptop** browsers (PWA-ready for Google Play Store packaging). Experience and learn every real-world stage of a commercial flight — from flight dispatch and passenger security screening to ATC clearances, 3D runway takeoff, 3D storm-cloud cruise, and 3D ILS landing.
 
 🌐 **Play Live:** [https://skyward-ops-sim.netlify.app](https://skyward-ops-sim.netlify.app)
 
@@ -20,15 +20,14 @@ An interactive, open-source commercial aviation simulation game built for **mobi
    - Power up the overhead panel (`BATT`, `APU`, `NAV/BEACON`, `SEATBELT`, `XPDR Squawk`, `AUTO-THROTTLE`).
    - Receive live VHF **IFR Clearance** and perform accurate pilot readbacks.
    - Push back with the ground tug, spool up dual engines (`N1%`), and taxi along Taxiway Alpha to the runway holding point.
-4. **Runway Takeoff & Initial Climb**
-   - 2.5D cockpit windshield + live **Primary Flight Display (PFD)** with artificial horizon, airspeed, altitude, and vertical speed.
-   - Configure Flaps, get Tower takeoff clearance, push TOGA thrust, hear **V1 / Rotate** callouts, pitch smoothly, retract Gear & Flaps, and climb to 2,500 ft.
-5. **In-Flight Cruise & Weather Radar**
-   - Side-profile flight corridor paired with a live sweeping **80 NM Weather Radar**.
-   - Climb/descend around thunderstorm cells, protect passenger comfort with the seatbelt sign & Captain PA announcement, manage fuel economy, and respond to Center ATC handoffs.
-6. **ILS Final Approach, Flare & Landing**
-   - Perspective runway with working **4-lamp PAPI lights** (2 White / 2 Red = on path) and **Magenta ILS Glideslope diamond**.
-   - Deploy Landing Gear & Flaps Full, hear GPWS callouts (`500`, `200`, `50–40–30–20–Retard!`), flare smoothly, and engage Spoilers + Reverse Thrust + Wheel Brakes on rollout.
+4. **3D Runway Takeoff & Initial Climb**
+   - Full **Three.js 3D WebGL** airliner, textured 3D runway with glowing edge/threshold lights, ATC tower, mountains, volumetric clouds, and toggleable **Chase 3D / Cockpit POV / Wing Cam** (`C`).
+   - Animated spinning turbofans, moving wing flaps, retractable 3D landing gear, glass-cockpit HUD, and **V1 / Rotate / Positive Rate** voice callouts.
+5. **3D High-Altitude Cruise & Weather Avoidance**
+   - Fly through a 3D sky above drifting cloud decks with streaming engine contrails and glowing **3D Cumulonimbus thunderheads** ahead.
+   - Climb/descend around storm cells, protect passenger comfort with the seatbelt sign & Captain PA announcement, manage fuel economy, and respond to Center ATC handoffs.
+6. **3D ILS Final Approach, Flare & Landing**
+   - 3D runway approach with working **4-lamp 3D PAPI lights** (2 White / 2 Red = on path), live **Magenta ILS Glideslope HUD bar**, GPWS callouts (`500`, `200`, `50–40–30–20–Retard!`), flare, pop-up 3D wing spoilers, reverse thrust, and rollout braking.
 
 ---
 
@@ -50,6 +49,7 @@ Built-in interactive **Fleet Specs** viewer covering **8 iconic airliners** with
   - `F` — Flaps
   - `G` — Landing Gear
   - `R` — Reverse Thrust & Spoilers
+  - `C` — Switch 3D Camera (Chase / Cockpit / Wing View)
   - `Space` / `B` — Wheel Brakes
 
 ---

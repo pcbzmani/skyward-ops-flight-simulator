@@ -67,8 +67,8 @@ export const HangarStage: React.FC<HangarStageProps> = ({
         <div className="grid-2">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-cyan">INTERACTIVE FULL-FLIGHT SIMULATOR</span>
-              <span className="badge badge-emerald">MOBILE & LAPTOP READY</span>
+              <span className="badge badge-cyan">3D WEBGL FULL-FLIGHT SIMULATOR</span>
+              <span className="badge badge-emerald">MOBILE &amp; LAPTOP READY</span>
             </div>
             <h1 className="display" style={{ margin: 0, fontSize: 'clamp(1.45rem, 3.2vw, 2.05rem)', lineHeight: 1.15 }}>
               Command Every Step of a Real Commercial Flight

@@ -1,0 +1,19 @@
+{
+  "name": "Skyward Ops — Pilot Flight Simulator",
+  "short_name": "Skyward Ops",
+  "description": "Interactive full-flight aviation simulation from crew briefing and passenger boarding to ATC clearance, takeoff, cruise, and ILS landing.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070d19",
+  "theme_color": "#070d19",
+  "orientation": "any",
+  "categories": ["games", "education", "simulation"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

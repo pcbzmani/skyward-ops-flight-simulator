@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowUp, ArrowDown, RotateCcw, ChevronRight, Camera, Check } from 'lucide-react';
+import {
+  ArrowUp,
+  ArrowDown,
+  RotateCcw,
+  ChevronRight,
+  Camera,
+  Check,
+  Target,
+  PlaneLanding,
+} from 'lucide-react';
 import type { FlightRoute } from '../types/flight';
 import { findAircraftByName } from '../data/aircraft';
 import { soundEngine } from '../audio/soundEngine';
@@ -17,76 +26,78 @@ interface LandingStageProps {
 }
 
 type CameraMode = 'chase' | 'cockpit' | 'wing';
+// 1-Tap Flight Level / Approach Modes (No awkward holding needed!)
+type GlideMode = 'climb' | 'auto_glide' | 'descend' | 'flare';
 
 export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
-  const [autoSpeed, setAutoSpeed] = useState(true);
-  const [throttle, setThrottle] = useState(44);
+  const [glideMode, setGlideMode] = useState<GlideMode>('auto_glide');
   const [flaps, setFlaps] = useState<0 | 30>(0);
   const [gearDown, setGearDown] = useState(false);
   const [spoilersReverse, setSpoilersReverse] = useState(false);
-  const [braking, setBraking] = useState(false);
-  const [pitchHold, setPitchHold] = useState<-1 | 0 | 1>(0);
+  const [autoBrakeOn, setAutoBrakeOn] = useState(false);
   const [camMode, setCamMode] = useState<CameraMode>('chase');
 
   const [phase, setPhase] = useState<'approach' | 'rollout' | 'stopped' | 'missed'>('approach');
   const [missReason, setMissReason] = useState('');
   const [touchdownFpm, setTouchdownFpm] = useState(0);
 
+  // Starting right on the 3° glidepath: 1.35 NM out at 455 ft (~35 seconds of smooth, real-time descent!)
   const [hud, setHud] = useState({
-    ias: route.vrefKts + 16,
-    alt: 1320,
-    vs: -660,
-    distNm: 4.1,
+    ias: route.vrefKts + 12,
+    alt: 455,
+    vs: -700,
+    distNm: 1.35,
     pitch: -2,
     rwyRemM: 2900,
-    gsErrorFt: 0, // >0 = TOO HIGH, <0 = TOO LOW
+    gsErrorFt: 0,
     papiWhite: 2,
   });
 
   const simRef = useRef({
-    distNm: 4.1,
-    alt: 1320,
-    ias: route.vrefKts + 16,
-    vs: -660,
-    pitch: -2.2,
-    autoSpeed: true,
-    throttle: 44,
+    distNm: 1.35,
+    alt: 455,
+    ias: route.vrefKts + 12,
+    vs: -700,
+    pitch: -2.0,
+    glideMode: 'auto_glide' as GlideMode,
     flaps: 0 as 0 | 30,
     gearDown: false,
     spoilersReverse: false,
-    braking: false,
-    pitchHold: 0 as -1 | 0 | 1,
+    autoBrakeOn: false,
     camMode: 'chase' as CameraMode,
     phase: 'approach' as 'approach' | 'rollout' | 'stopped' | 'missed',
     runwayUsedM: 0,
     touchdownFpm: 0,
     penalties: 0,
-    called500: false,
-    called200: false,
+    called300: false,
+    called100: false,
     called50: false,
     lastTime: 0,
     hudTick: 0,
   });
 
-  useEffect(() => { simRef.current.autoSpeed = autoSpeed; }, [autoSpeed]);
-  useEffect(() => { simRef.current.throttle = throttle; }, [throttle]);
+  useEffect(() => { simRef.current.glideMode = glideMode; }, [glideMode]);
   useEffect(() => { simRef.current.flaps = flaps; }, [flaps]);
   useEffect(() => { simRef.current.gearDown = gearDown; }, [gearDown]);
   useEffect(() => { simRef.current.spoilersReverse = spoilersReverse; }, [spoilersReverse]);
-  useEffect(() => { simRef.current.braking = braking; }, [braking]);
-  useEffect(() => { simRef.current.pitchHold = pitchHold; }, [pitchHold]);
+  useEffect(() => { simRef.current.autoBrakeOn = autoBrakeOn; }, [autoBrakeOn]);
   useEffect(() => { simRef.current.camMode = camMode; }, [camMode]);
 
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
         e.preventDefault();
-        setPitchHold(1);
+        soundEngine.playClick();
+        setGlideMode(simRef.current.alt <= 110 ? 'flare' : 'climb');
       } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
         e.preventDefault();
-        setPitchHold(-1);
+        soundEngine.playClick();
+        setGlideMode('descend');
+      } else if (e.key === 'l' || e.key === 'L') {
+        soundEngine.playClick();
+        setGlideMode('auto_glide');
       } else if (e.key === 'g' || e.key === 'G') {
         soundEngine.playClick();
         setGearDown(true);
@@ -96,7 +107,8 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
       } else if (e.key === 'b' || e.key === 'B' || e.key === ' ') {
         if (simRef.current.phase === 'rollout') {
           e.preventDefault();
-          setBraking(true);
+          soundEngine.playClick();
+          setAutoBrakeOn(true);
         }
       } else if (e.key === 'r' || e.key === 'R') {
         if (simRef.current.phase === 'rollout') {
@@ -108,50 +120,44 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
         setCamMode((m) => (m === 'chase' ? 'cockpit' : m === 'cockpit' ? 'wing' : 'chase'));
       }
     };
-    const onUp = (e: KeyboardEvent) => {
-      if (['ArrowUp', 'w', 'W', 'ArrowDown', 's', 'S'].includes(e.key)) setPitchHold(0);
-      if (e.key === 'b' || e.key === 'B' || e.key === ' ') setBraking(false);
-    };
     window.addEventListener('keydown', onDown);
-    window.addEventListener('keyup', onUp);
-    return () => {
-      window.removeEventListener('keydown', onDown);
-      window.removeEventListener('keyup', onUp);
-    };
+    return () => window.removeEventListener('keydown', onDown);
   }, []);
+
+  const selectGlideMode = (mode: GlideMode) => {
+    soundEngine.playClick();
+    setGlideMode(mode);
+  };
 
   const resetApproach = () => {
     soundEngine.playClick();
     simRef.current = {
-      distNm: 4.1,
-      alt: 1320,
-      ias: route.vrefKts + 12,
-      vs: -660,
-      pitch: -2.2,
-      autoSpeed: true,
-      throttle: 44,
+      distNm: 1.35,
+      alt: 455,
+      ias: route.vrefKts,
+      vs: -700,
+      pitch: -2.0,
+      glideMode: 'auto_glide',
       flaps: 30,
       gearDown: true,
       spoilersReverse: false,
-      braking: false,
-      pitchHold: 0,
+      autoBrakeOn: false,
       camMode: simRef.current.camMode,
       phase: 'approach',
       runwayUsedM: 0,
       touchdownFpm: 0,
-      penalties: 8,
-      called500: false,
-      called200: false,
+      penalties: 5,
+      called300: false,
+      called100: false,
       called50: false,
       lastTime: 0,
       hudTick: 0,
     };
-    setAutoSpeed(true);
-    setThrottle(44);
+    setGlideMode('auto_glide');
     setFlaps(30);
     setGearDown(true);
     setSpoilersReverse(false);
-    setBraking(false);
+    setAutoBrakeOn(false);
     setMissReason('');
     setPhase('approach');
   };
@@ -165,7 +171,7 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
     const spec = findAircraftByName(route.aircraft);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(theme.fogColor, theme.fogDensity * 0.85);
+    scene.fog = new THREE.FogExp2(theme.fogColor, theme.fogDensity * 0.8);
 
     const camera = new THREE.PerspectiveCamera(58, container.clientWidth / Math.max(1, container.clientHeight), 0.2, 1800);
 
@@ -225,93 +231,108 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
       s.lastTime = now;
       const timeSec = now * 0.001;
 
+      // Exact 3° ILS glideslope math (318 ft/NM + 25 ft threshold height)
       const idealAlt = Math.max(0, s.distNm * 318 + 25);
       const gsErrorFt = s.alt - idealAlt;
       const whiteCount =
-        gsErrorFt > 200 ? 4 : gsErrorFt > 85 ? 3 : gsErrorFt > -85 ? 2 : gsErrorFt > -190 ? 1 : 0;
+        gsErrorFt > 110 ? 4 : gsErrorFt > 45 ? 3 : gsErrorFt > -45 ? 2 : gsErrorFt > -110 ? 1 : 0;
 
       world.setPapi(whiteCount);
 
       if (s.phase === 'approach') {
-        // Auto-Speed keeps approach speed nicely near Vref (and cuts to idle when flaring below 35 ft!)
-        const effThrottle = s.autoSpeed ? (s.alt <= 35 ? 0 : 42) : s.throttle;
-        soundEngine.setEngineThrottle(0.16 + (effThrottle / 100) * 0.52, true);
+        const isFlaring = s.glideMode === 'flare';
+        soundEngine.setEngineThrottle(isFlaring ? 0.1 : 0.42, true);
 
-        if (s.pitchHold === 1) s.pitch = Math.min(8.5, s.pitch + 8.5 * dt);
-        else if (s.pitchHold === -1) s.pitch = Math.max(-7.5, s.pitch - 8.5 * dt);
-        else {
-          // Gentle damping toward steady -2.0° approach glide when hands off!
-          s.pitch += (-2.0 - s.pitch) * 0.55 * dt;
+        // Auto-speed smoothly stabilizes at Vref (and reduces softly in Flare)
+        const targetIas = isFlaring
+          ? route.vrefKts - 14
+          : route.vrefKts + (s.flaps === 30 ? 0 : 12);
+        s.ias += (targetIas - s.ias) * 1.4 * dt;
+
+        // Real-time distance progression (1.0x real speed -> 1.35 NM takes ~35s at -715 fpm!)
+        const nmPerSec = s.ias / 3600;
+        const baseGlideVs = -(nmPerSec * 318) * 60; // exact -715 fpm for perfect 3° glidepath!
+
+        let targetVs = baseGlideVs;
+        let targetPitch = -2.0;
+
+        if (s.glideMode === 'auto_glide') {
+          // Gently pulls aircraft right back onto the green 3° glidepath!
+          const correction = Math.max(-320, Math.min(320, -gsErrorFt * 2.2));
+          targetVs = baseGlideVs + correction;
+          targetPitch = -2.0 + (correction / 320) * 2.4;
+        } else if (s.glideMode === 'climb') {
+          targetVs = 180;
+          targetPitch = 2.5;
+        } else if (s.glideMode === 'descend') {
+          targetVs = -1080;
+          targetPitch = -4.8;
+        } else if (s.glideMode === 'flare') {
+          // Smooth staged flare: gentle descent -> roundout -> butter -150 fpm touchdown right on the runway!
+          targetVs = s.alt > 45 ? -580 : s.alt > 18 ? -320 : -150;
+          targetPitch = s.alt > 45 ? 0.5 : 4.2;
         }
 
-        const targetIas = s.autoSpeed
-          ? route.vrefKts + (s.flaps === 30 ? 0 : 14) - (s.alt <= 35 ? 12 : 0)
-          : 105 + effThrottle * 1.18 - (s.flaps === 30 ? 22 : 0) - (s.gearDown ? 10 : 0) - s.pitch * 2.0;
+        s.pitch += (targetPitch - s.pitch) * Math.min(1, dt * 3.5);
+        s.vs += (targetVs - s.vs) * Math.min(1, dt * 3.8);
 
-        s.ias += (Math.max(105, Math.min(210, targetIas)) - s.ias) * 1.1 * dt;
-
-        // Predictable, responsive vertical speed mapped directly to pitch
-        const targetVs = (s.pitch + 0.5) * 205 + (effThrottle - 42) * 8;
-        s.vs += (Math.max(-1600, Math.min(900, targetVs)) - s.vs) * 2.8 * dt;
-
-        const nmPerSec = (s.ias / 3600) * 3.0;
         s.distNm -= nmPerSec * dt;
         s.alt = Math.max(0, s.alt + (s.vs / 60) * dt);
 
-        if (!s.called500 && s.alt <= 520 && s.distNm < 2.2) {
-          s.called500 = true;
-          soundEngine.speak('500', 'gpws');
+        if (!s.called300 && s.alt <= 310) {
+          s.called300 = true;
+          soundEngine.speak('300', 'gpws');
           if (!s.gearDown || s.flaps < 30) soundEngine.playAlert();
         }
-        if (!s.called200 && s.alt <= 210) {
-          s.called200 = true;
-          soundEngine.speak('200, minimums', 'gpws');
+        if (!s.called100 && s.alt <= 115) {
+          s.called100 = true;
+          soundEngine.speak('100, ready to flare', 'gpws');
         }
-        if (!s.called50 && s.alt <= 70) {
+        if (!s.called50 && s.alt <= 55) {
           s.called50 = true;
           soundEngine.speak('50, 40, 30, 20, retard!', 'gpws');
         }
 
         if (s.alt <= 0) {
-          if (s.distNm > 0.5) {
+          if (s.distNm > 0.35) {
             s.phase = 'missed';
             soundEngine.playAlert();
             soundEngine.stopEngine();
-            setMissReason('Touched down short of the runway. Keep the airplane marker inside the green ON PATH zone!');
+            setMissReason('Touched down before the runway! Keep "AUTO-GLIDE" selected until 90 ft.');
             setPhase('missed');
           } else if (!s.gearDown) {
             s.phase = 'missed';
             soundEngine.playAlert();
             soundEngine.stopEngine();
-            setMissReason('Landing Gear was UP! Tap "1. DROP GEAR DOWN" first.');
+            setMissReason('Landing Gear was UP! Tap "1. DROP GEAR DOWN" before touchdown.');
             setPhase('missed');
           } else {
             const tdFpm = Math.abs(Math.round(s.vs));
             s.touchdownFpm = tdFpm;
             s.phase = 'rollout';
             s.pitch = 0;
-            s.runwayUsedM = Math.max(150, Math.round((0.5 - s.distNm) * 1350));
-            soundEngine.playTouchdown(tdFpm > 420);
+            s.runwayUsedM = Math.max(120, Math.min(1300, Math.round((0.35 - s.distNm) * 1150)));
+            soundEngine.playTouchdown(tdFpm > 400);
             setTouchdownFpm(tdFpm);
             setPhase('rollout');
 
-            if (tdFpm > 450) s.penalties += 16;
-            else if (tdFpm > 280) s.penalties += 6;
-            if (s.flaps < 30) s.penalties += 8;
+            if (tdFpm > 450) s.penalties += 14;
+            else if (tdFpm > 260) s.penalties += 5;
+            if (s.flaps < 30) s.penalties += 6;
           }
-        } else if (s.distNm < -0.58) {
+        } else if (s.distNm < -0.78) {
           s.phase = 'missed';
           soundEngine.playAlert();
           soundEngine.stopEngine();
-          setMissReason('Flew past the touchdown zone too high. Keep the airplane marker in the green ON PATH zone!');
+          setMissReason('Overshot the runway! Use "AUTO-GLIDE" down to 90 ft, then tap "FLARE & LAND".');
           setPhase('missed');
         }
       } else if (s.phase === 'rollout') {
         soundEngine.setEngineThrottle(s.spoilersReverse ? 0.65 : 0.14, true);
 
-        const decel = 6 + (s.spoilersReverse ? 24 : 0) + (s.braking ? 20 : 0);
+        const decel = 7 + (s.spoilersReverse ? 24 : 0) + (s.autoBrakeOn ? 24 : 0);
         s.ias = Math.max(0, s.ias - decel * dt);
-        s.runwayUsedM += s.ias * 0.5144 * dt * 1.4;
+        s.runwayUsedM += s.ias * 0.5144 * dt * 1.35;
 
         if (s.ias <= 12) {
           s.phase = 'stopped';
@@ -324,25 +345,26 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
           s.phase = 'missed';
           soundEngine.playAlert();
           soundEngine.stopEngine();
-          setMissReason('Ran off the end of the runway! Tap Spoilers + Reverse and Hold Brakes right after touchdown.');
+          setMissReason('Ran past the end of the runway! Tap both Rollout Stop buttons right after touchdown.');
           setPhase('missed');
         }
       }
 
-      const planeZ = s.phase === 'approach' ? 16 + s.distNm * 115 : 16 - s.runwayUsedM * 0.115;
+      // Sync 3D coordinates cleanly with 1.35 NM start (threshold at z = +16)
+      const planeZ = s.phase === 'approach' ? 16 + s.distNm * 220 : 16 - s.runwayUsedM * 0.115;
       const planeY = 1.35 + s.alt * 0.068;
 
       airliner.root.position.set(0, planeY, planeZ);
       airliner.root.rotation.x = THREE.MathUtils.degToRad(s.pitch);
       airliner.root.rotation.z =
         s.phase === 'approach' && s.alt > 25
-          ? Math.sin(timeSec * 1.6) * 0.028 * (route.crosswindKts / 10)
+          ? Math.sin(timeSec * 1.4) * 0.02 * (route.crosswindKts / 12)
           : 0;
 
       airliner.update({
         dt,
         timeSec,
-        throttle01: s.spoilersReverse ? 0.85 : (s.autoSpeed ? 0.4 : s.throttle / 100),
+        throttle01: s.spoilersReverse ? 0.85 : s.glideMode === 'flare' ? 0.1 : 0.42,
         gearDown: s.gearDown,
         flapsDeg: s.flaps,
         spoilersUp: s.spoilersReverse && (s.phase === 'rollout' || s.phase === 'stopped'),
@@ -371,7 +393,7 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
           ias: Math.round(s.ias),
           alt: Math.round(s.alt),
           vs: Math.round(s.vs),
-          distNm: Math.max(0, Number(s.distNm.toFixed(1))),
+          distNm: Math.max(0, Number(s.distNm.toFixed(2))),
           pitch: Math.round(s.pitch),
           rwyRemM: Math.max(0, Math.round(2900 - s.runwayUsedM)),
           gsErrorFt,
@@ -393,13 +415,11 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
     };
   }, [route]);
 
-  // Intuitive Glidepath guidance (airplane marker moves UP if too high, DOWN if too low!)
-  const tooHigh = hud.gsErrorFt > 105;
-  const tooLow = hud.gsErrorFt < -105;
-  const inFlareWindow = phase === 'approach' && hud.alt <= 75 && hud.distNm < 0.75;
-  const markerTopPct = Math.max(10, Math.min(90, 50 - (hud.gsErrorFt / 320) * 40));
+  const tooHigh = hud.gsErrorFt > 55;
+  const tooLow = hud.gsErrorFt < -55;
+  const inFlareWindow = phase === 'approach' && hud.alt <= 105 && hud.distNm < 0.45;
+  const markerTopPct = Math.max(10, Math.min(90, 50 - (hud.gsErrorFt / 180) * 40));
 
-  // Guided step computation
   const step1Done = gearDown;
   const step2Done = flaps === 30;
   const step3Done = phase !== 'approach' || inFlareWindow;
@@ -414,52 +434,58 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
   else if (!step5Done) activeStep = 5;
   else activeStep = 6;
 
-  // Crystal-clear 1-line floating prompt right inside the 3D screen
-  let livePrompt = 'Step 1: Tap "DROP GEAR DOWN"';
-  let promptTone: 'info' | 'warn' | 'good' | 'danger' = 'info';
+  let livePrompt = 'Step 1: Tap "1. DROP GEAR DOWN"';
+  let promptTone: 'warn' | 'good' | 'danger' = 'warn';
 
   if (phase === 'missed') {
     livePrompt = missReason;
     promptTone = 'danger';
   } else if (phase === 'stopped') {
-    livePrompt = `Landed safely (-${touchdownFpm} fpm)! Welcome to ${route.destination.city} ✓`;
+    livePrompt = `Successful Landing (-${touchdownFpm} fpm)! Welcome to ${route.destination.city} ✓`;
     promptTone = 'good';
   } else if (phase === 'rollout') {
     livePrompt = !spoilersReverse
-      ? `TOUCHDOWN (-${touchdownFpm} fpm)! Tap SPOILERS + REVERSE now!`
-      : `HOLD BRAKES until stopped (${hud.ias} kt left)`;
-    promptTone = 'warn';
+      ? `TOUCHDOWN (-${touchdownFpm} fpm)! Tap "1. SPOILERS + REVERSE"`
+      : !autoBrakeOn
+      ? 'Now tap "2. ENGAGE FULL BRAKES" to stop!'
+      : `Braking cleanly to a stop (${hud.ias} kt)...`;
+    promptTone = autoBrakeOn ? 'good' : 'warn';
   } else if (!gearDown) {
-    livePrompt = 'Step 1: Tap "DROP GEAR DOWN"';
-    promptTone = hud.alt < 600 ? 'danger' : 'warn';
+    livePrompt = 'Step 1: Tap "1. DROP LANDING GEAR"';
+    promptTone = hud.alt < 250 ? 'danger' : 'warn';
   } else if (flaps < 30) {
-    livePrompt = 'Step 2: Tap "SET FLAPS FULL (30°)"';
+    livePrompt = 'Step 2: Tap "2. SET FLAPS FULL 30°"';
     promptTone = 'warn';
   } else if (inFlareWindow) {
-    livePrompt = 'FLARE NOW! Hold "PULL UP ↑" gently for butter touchdown!';
-    promptTone = 'warn';
+    if (glideMode === 'flare') {
+      livePrompt = 'Flaring smoothly for a butter touchdown...';
+      promptTone = 'good';
+    } else {
+      livePrompt = 'FLARE NOW! Tap "FLARE & LAND" button once!';
+      promptTone = 'warn';
+    }
   } else if (tooHigh) {
-    livePrompt = '▼ TOO HIGH — Hold "NOSE DOWN ↓" slightly';
+    livePrompt = 'Too High — Tap "AUTO-GLIDE" or "DESCEND"';
     promptTone = 'warn';
   } else if (tooLow) {
-    livePrompt = '▲ TOO LOW — Hold "PULL UP ↑" slightly';
+    livePrompt = 'Too Low — Tap "AUTO-GLIDE" or "CLIMB"';
     promptTone = 'warn';
   } else {
-    livePrompt = '✓ ON GLIDEPATH — Hold steady toward runway!';
+    livePrompt = '✓ LOCKED ON 3° GLIDEPATH — Ready to Flare at 100 ft!';
     promptTone = 'good';
   }
 
   const stepsList = [
     { num: 1, label: 'Gear Down', done: step1Done },
     { num: 2, label: 'Flaps 30°', done: step2Done },
-    { num: 3, label: 'Keep in Green Zone', done: step3Done },
-    { num: 4, label: 'Flare @ 70ft', done: step4Done },
-    { num: 5, label: 'Brake & Stop', done: step5Done },
+    { num: 3, label: 'Auto-Glide', done: step3Done },
+    { num: 4, label: 'Tap Flare @ 100ft', done: step4Done },
+    { num: 5, label: 'Stop Plane', done: step5Done },
   ];
 
   const finishStage = () => {
     soundEngine.playSuccess();
-    const score = Math.max(65, 100 - simRef.current.penalties);
+    const score = Math.max(72, 100 - simRef.current.penalties);
     onComplete({
       landingScore: score,
       touchdownFpm,
@@ -472,7 +498,6 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {/* Compact 1-Row Header */}
       <div className="compact-flight-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="badge badge-cyan">STAGE 6 • 3D ILS LANDING</span>
@@ -491,7 +516,6 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
         </button>
       </div>
 
-      {/* Live 5-Step Guided Checklist */}
       <div className="guided-steps-bar">
         {stepsList.map((st) => (
           <span key={st.num} className={`g-step ${st.done ? 'done' : activeStep === st.num ? 'active' : ''}`}>
@@ -501,11 +525,10 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
         ))}
       </div>
 
-      {/* 3D Approach Viewport + Intuitive Vertical Glidepath Gauge */}
+      {/* 3D Approach Viewport */}
       <div className="canvas-frame" style={{ height: 'clamp(275px, 43vw, 405px)' }}>
         <div ref={mountRef} style={{ width: '100%', height: '100%' }} />
 
-        {/* Top-Left: Speed & Distance */}
         <div className="hud-overlay hud-tl">
           <div className="hud-box">
             <span className="hud-lbl">SPEED (VREF {route.vrefKts})</span>
@@ -517,11 +540,10 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
           </div>
         </div>
 
-        {/* Top-Right: Altitude + Intuitive Airplane Glidepath Gauge */}
         <div className="hud-overlay hud-tr" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
           <div className="hud-box" style={{ textAlign: 'right' }}>
             <span className="hud-lbl">HEIGHT AGL</span>
-            <span className="hud-val" style={{ color: hud.alt < 100 ? 'var(--amber)' : '#f8fafc' }}>
+            <span className="hud-val" style={{ color: hud.alt <= 105 ? 'var(--amber)' : '#f8fafc' }}>
               {hud.alt} FT
             </span>
             <span className="hud-lbl" style={{ color: Math.abs(hud.vs) <= 850 ? 'var(--emerald)' : 'var(--rose)' }}>
@@ -551,16 +573,14 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
           )}
         </div>
 
-        {/* Floating Live Coaching Prompt */}
         <div className={`hud-center-prompt ${promptTone}`} style={{ bottom: 14 }}>
           {livePrompt}
         </div>
       </div>
 
-      {/* Go-Around or Flight Complete Button */}
       {phase === 'missed' && (
         <button className="btn btn-amber btn-full btn-spotlight" onClick={resetApproach}>
-          <RotateCcw size={18} /> Execute Go-Around &amp; Retry Landing
+          <RotateCcw size={18} /> Retry Final Approach (Gear &amp; Auto-Glide Ready)
         </button>
       )}
 
@@ -570,11 +590,11 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
         </button>
       )}
 
-      {/* Rollout Braking Deck vs Approach Controls Deck */}
+      {/* Rollout: 2 Simple 1-Tap Stop Buttons */}
       {phase === 'rollout' ? (
         <div className="panel" style={{ borderColor: 'var(--amber)', padding: 12 }}>
           <div className="control-label" style={{ marginBottom: 10 }}>
-            <span>ROLLOUT BRAKING — STOP BELOW 15 KT</span>
+            <span>1-TAP RUNWAY STOP — SLOW BELOW 15 KT</span>
             <span className="mono" style={{ color: 'var(--amber)' }}>{hud.ias} KT • {hud.rwyRemM}m LEFT</span>
           </div>
           <div className="pitch-pad">
@@ -590,104 +610,96 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
               {spoilersReverse ? '1. SPOILERS + REVERSE ON ✓' : '1. SPOILERS + REVERSE THRUST'}
             </button>
             <button
-              className={`btn ${braking ? 'btn-rose' : 'btn-primary'} ${spoilersReverse && !braking ? 'btn-spotlight' : ''}`}
+              className={`btn ${
+                autoBrakeOn ? 'btn-emerald' : spoilersReverse ? 'btn-primary btn-spotlight' : 'btn-primary'
+              }`}
               style={{ minHeight: 58 }}
-              onPointerDown={() => setBraking(true)}
-              onPointerUp={() => setBraking(false)}
-              onPointerLeave={() => setBraking(false)}
+              disabled={autoBrakeOn}
+              onClick={() => {
+                soundEngine.playClick();
+                setAutoBrakeOn(true);
+              }}
             >
-              {braking ? 'BRAKING HARD...' : '2. HOLD WHEEL BRAKES (SPACE)'}
+              {autoBrakeOn ? '2. FULL AUTO-BRAKES ON ✓' : '2. ENGAGE FULL BRAKES'}
             </button>
           </div>
         </div>
       ) : (
         <div className="flight-deck-2col">
-          {/* Left: Simple Up/Down Glidepath & Flare Controls */}
+          {/* Left: 1-Tap Glidepath Level Buttons (No Holding Needed!) */}
           <div className="control-box">
             <div className="control-label">
-              <span>GLIDEPATH &amp; FLARE (↑ / ↓)</span>
-              <span className="mono" style={{ color: !tooHigh && !tooLow ? 'var(--emerald)' : 'var(--amber)' }}>
-                {inFlareWindow ? 'FLARE NOW!' : tooHigh ? 'PITCH DOWN' : tooLow ? 'PULL UP' : 'ON PATH ✓'}
+              <span>1-TAP LANDING LEVEL BUTTONS</span>
+              <span className="mono" style={{ color: 'var(--emerald)' }}>
+                {glideMode === 'flare'
+                  ? 'FLARING ✓'
+                  : glideMode === 'auto_glide'
+                  ? 'AUTO-GLIDE ✓'
+                  : glideMode.toUpperCase()}
               </span>
             </div>
 
-            <div className="pitch-pad">
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr 1fr', gap: 7 }}>
               <button
-                className={`pitch-btn ${pitchHold === 1 ? 'pressed' : ''} ${
-                  phase === 'approach' && (inFlareWindow || tooLow) ? 'btn-spotlight' : ''
-                }`}
-                style={{ minHeight: 60 }}
+                className={`btn ${glideMode === 'climb' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ minHeight: 54, padding: '6px', flexDirection: 'column', gap: 2, fontSize: '0.74rem' }}
                 disabled={phase !== 'approach'}
-                onPointerDown={() => setPitchHold(1)}
-                onPointerUp={() => setPitchHold(0)}
-                onPointerLeave={() => setPitchHold(0)}
+                onClick={() => selectGlideMode('climb')}
               >
-                <ArrowUp size={22} />
-                <span>{inFlareWindow ? 'HOLD FLARE ↑' : 'PULL UP ↑'}</span>
+                <ArrowUp size={17} />
+                <span>CLIMB</span>
               </button>
               <button
-                className={`pitch-btn ${pitchHold === -1 ? 'pressed' : ''} ${
-                  phase === 'approach' && !inFlareWindow && tooHigh ? 'btn-spotlight' : ''
-                }`}
-                style={{ minHeight: 60 }}
+                className={`btn ${glideMode === 'auto_glide' ? 'btn-emerald' : 'btn-ghost'}`}
+                style={{ minHeight: 54, padding: '6px', flexDirection: 'column', gap: 2, fontSize: '0.76rem' }}
                 disabled={phase !== 'approach'}
-                onPointerDown={() => setPitchHold(-1)}
-                onPointerUp={() => setPitchHold(0)}
-                onPointerLeave={() => setPitchHold(0)}
+                onClick={() => selectGlideMode('auto_glide')}
               >
-                <ArrowDown size={22} />
-                <span>NOSE DOWN ↓</span>
+                <Target size={17} />
+                <span>AUTO-GLIDE</span>
+              </button>
+              <button
+                className={`btn ${glideMode === 'descend' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ minHeight: 54, padding: '6px', flexDirection: 'column', gap: 2, fontSize: '0.74rem' }}
+                disabled={phase !== 'approach'}
+                onClick={() => selectGlideMode('descend')}
+              >
+                <ArrowDown size={17} />
+                <span>DESCEND</span>
               </button>
             </div>
 
-            {/* Auto-Speed Toggle (ON by default so beginners don't fight throttle!) */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
-              <button
-                className={`icon-btn ${autoSpeed ? 'active' : ''}`}
-                style={{ flex: 1 }}
-                disabled={phase !== 'approach'}
-                onClick={() => {
-                  soundEngine.playClick();
-                  setAutoSpeed((v) => !v);
-                }}
-              >
-                AUTO-SPEED (VREF): {autoSpeed ? 'ON ✓' : 'MANUAL'}
-              </button>
-              {!autoSpeed && (
-                <button
-                  className="icon-btn"
-                  disabled={phase !== 'approach'}
-                  onClick={() => { soundEngine.playClick(); setThrottle(0); }}
-                >
-                  IDLE 0%
-                </button>
-              )}
-            </div>
-
-            {!autoSpeed && (
-              <input
-                type="range"
-                className="cockpit-slider"
-                min={0}
-                max={80}
-                value={throttle}
-                disabled={phase !== 'approach'}
-                onChange={(e) => setThrottle(Number(e.target.value))}
-              />
-            )}
+            {/* Big Dedicated 1-Tap FLARE & LAND Button */}
+            <button
+              className={`btn ${
+                glideMode === 'flare'
+                  ? 'btn-emerald'
+                  : inFlareWindow
+                  ? 'btn-amber btn-spotlight'
+                  : 'btn-ghost'
+              }`}
+              style={{ width: '100%', minHeight: 48, marginTop: 2 }}
+              disabled={phase !== 'approach'}
+              onClick={() => selectGlideMode('flare')}
+            >
+              <PlaneLanding size={18} />
+              {glideMode === 'flare'
+                ? 'FLARING FOR BUTTER TOUCHDOWN ✓'
+                : inFlareWindow
+                ? '4. TAP NOW: FLARE & LAND!'
+                : '4. FLARE & LAND (TAP AT 100 FT)'}
+            </button>
           </div>
 
           {/* Right: 2 Big Landing Config Switches */}
           <div className="control-box" style={{ justifyContent: 'space-between' }}>
             <div className="control-label">
               <span>LANDING CHECKLIST</span>
-              <span className="mono" style={{ color: 'var(--emerald)' }}>FOLLOW GLOW</span>
+              <span className="mono" style={{ color: 'var(--emerald)' }}>TAP GLOWING BUTTON</span>
             </div>
 
             <button
-              className={`btn ${
-                gearDown ? 'btn-emerald' : 'btn-rose btn-spotlight'
-              }`}
+              className={`btn ${gearDown ? 'btn-emerald' : 'btn-rose btn-spotlight'}`}
               style={{ width: '100%', minHeight: 50 }}
               disabled={gearDown || phase !== 'approach'}
               onClick={() => {
@@ -713,7 +725,7 @@ export const LandingStage: React.FC<LandingStageProps> = ({ route, onComplete })
             </button>
 
             <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
-              Keep the airplane marker inside the <strong style={{ color: 'var(--emerald)' }}>green zone</strong> on the right gauge, then hold <strong>FLARE ↑</strong> at 70 ft!
+              Keep <strong>AUTO-GLIDE</strong> on down to 100 ft, then tap <strong>FLARE &amp; LAND</strong> once for a smooth touchdown!
             </div>
           </div>
         </div>

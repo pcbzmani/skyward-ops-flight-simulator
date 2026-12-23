@@ -807,6 +807,178 @@ button:disabled {
   transition: top 0.08s linear;
 }
 
+/* Compact Flight Stage Header & Guided Step Bar */
+.compact-flight-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(12, 21, 39, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.guided-steps-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.guided-steps-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.g-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.g-step.done {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: var(--emerald-dim);
+  color: var(--emerald);
+}
+
+.g-step.active {
+  border-color: var(--cyan);
+  background: var(--cyan-dim);
+  color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
+}
+
+/* Floating Center Action Prompt inside 3D Viewport */
+.hud-center-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 42px;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(6, 11, 22, 0.86);
+  backdrop-filter: blur(8px);
+  border: 2px solid var(--cyan);
+  color: #f8fafc;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.hud-center-prompt.warn {
+  border-color: var(--amber);
+  color: #fef3c7;
+}
+
+.hud-center-prompt.good {
+  border-color: var(--emerald);
+  color: #d1fae5;
+}
+
+.hud-center-prompt.danger {
+  border-color: var(--rose);
+  color: #ffe4e6;
+}
+
+/* Pulsing Spotlight Ring for "Next Required Button" */
+@keyframes spotlightPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.72);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(56, 189, 248, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+}
+
+.btn-spotlight {
+  border-color: #7dd3fc !important;
+  animation: spotlightPulse 1.4s infinite;
+}
+
+/* Intuitive 2-Column Compact Flight Controls Deck */
+.flight-deck-2col {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 720px) {
+  .flight-deck-2col {
+    grid-template-columns: 1.15fr 0.85fr;
+  }
+}
+
+/* Visual Vertical Glidepath Gauge (Landing) */
+.glide-gauge {
+  background: rgba(6, 11, 22, 0.82);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 68px;
+}
+
+.glide-track {
+  position: relative;
+  width: 24px;
+  height: 98px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  overflow: hidden;
+}
+
+.glide-sweet-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 38%;
+  height: 24%;
+  background: rgba(52, 211, 153, 0.28);
+  border-top: 1px dashed var(--emerald);
+  border-bottom: 1px dashed var(--emerald);
+}
+
+.glide-plane-marker {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--cyan);
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 8px var(--cyan);
+  transition: top 0.08s linear;
+}
+
 @media (max-width: 480px) {
   .hide-xs {
     display: none;

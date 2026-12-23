@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowUp, ArrowDown, Radio, ChevronRight, RotateCcw, Gauge, Camera } from 'lucide-react';
+import { ArrowUp, ArrowDown, Radio, ChevronRight, RotateCcw, Camera, Check } from 'lucide-react';
 import type { FlightRoute } from '../types/flight';
 import { findAircraftByName } from '../data/aircraft';
 import { soundEngine } from '../audio/soundEngine';
@@ -23,8 +23,6 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
   const [throttle, setThrottle] = useState(0);
   const [pitchHold, setPitchHold] = useState<-1 | 0 | 1>(0);
   const [camMode, setCamMode] = useState<CameraMode>('chase');
-  const [callout, setCallout] = useState('Set FLAPS 10° (TO) and request Tower Takeoff Clearance.');
-  const [calloutTone, setCalloutTone] = useState<'info' | 'good' | 'warn' | 'danger'>('info');
   const [overrun, setOverrun] = useState(false);
   const [completed, setCompleted] = useState(false);
 
@@ -35,7 +33,7 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
     alt: 0,
     vs: 0,
     pitch: 0,
-    runwayDist: 0, // 0..3000 m
+    runwayDist: 0,
     throttle: 0,
     flaps: 0 as 0 | 10,
     gearDown: true,
@@ -45,7 +43,6 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
     v1Called: false,
     vrCalled: false,
     posRateCalled: false,
-    flapsPrompted: false,
     penalties: 0,
     tailstrikeWarned: false,
     done: false,
@@ -74,15 +71,13 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
       } else if (e.key === 'Control' || e.key === '-') {
         setThrottle((t) => Math.max(0, t - 10));
       } else if (e.key === 'g' || e.key === 'G') {
-        setGearDown((g) => {
+        if (simRef.current.alt >= 120) {
           soundEngine.playClick();
-          return !g;
-        });
+          setGearDown((g) => !g);
+        }
       } else if (e.key === 'f' || e.key === 'F') {
-        setFlaps((f) => {
-          soundEngine.playClick();
-          return f === 0 ? 10 : 0;
-        });
+        soundEngine.playClick();
+        setFlaps((f) => (f === 0 ? 10 : 0));
       } else if (e.key === 'c' || e.key === 'C') {
         soundEngine.playClick();
         setCamMode((m) => (m === 'chase' ? 'cockpit' : m === 'cockpit' ? 'wing' : 'chase'));
@@ -101,13 +96,6 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
 
   const handleRequestClearance = () => {
     soundEngine.playRadioBeep();
-    if (flaps !== 10) {
-      setCallout('Tip: Set FLAPS 10° before rolling! Tower cleared you for Runway ' + route.origin.runway + '.');
-      setCalloutTone('warn');
-    } else {
-      setCallout(`Tower: "${route.callsign}, wind ${route.windDir}° at ${route.windKts} kts, Runway ${route.origin.runway}, cleared for takeoff!" Push Throttle to 100% TOGA.`);
-      setCalloutTone('good');
-    }
     soundEngine.speak(`${route.callsign}, Runway ${route.origin.runway}, cleared for takeoff.`, 'atc');
     setCleared(true);
   };
@@ -129,7 +117,6 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
       v1Called: false,
       vrCalled: false,
       posRateCalled: false,
-      flapsPrompted: false,
       penalties: 10,
       tailstrikeWarned: false,
       done: false,
@@ -141,8 +128,6 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
     setGearDown(true);
     setThrottle(0);
     setOverrun(false);
-    setCallout('Reset on Runway threshold with Flaps 10°. Advance Throttle to TOGA (100%)!');
-    setCalloutTone('info');
   };
 
   // === THREE.JS 3D TAKEOFF SCENE ===
@@ -166,22 +151,18 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Lighting
     const hemi = new THREE.HemisphereLight(theme.ambientColor, theme.groundColor, theme.ambientIntensity);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight(theme.sunColor, theme.sunIntensity);
     sun.position.set(120, 180, -80);
     scene.add(sun);
 
-    // Sky Dome & 3D Runway Airport World
     const sky = createSkyDome(route.weather);
     scene.add(sky);
 
     const world = createRunwayWorld(route.origin.runway, route.weather);
     scene.add(world.group);
 
-    // Volumetric 3D Clouds in climb path
-    const clouds: THREE.Group[] = [];
     for (let i = 0; i < 20; i++) {
       const c = createCloudMesh(route.weather === 'monsoon');
       c.position.set(
@@ -190,10 +171,8 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
         -90 - i * 48
       );
       scene.add(c);
-      clouds.push(c);
     }
 
-    // 3D Airliner Rig
     const airliner = buildAirliner({
       manufacturer: spec.manufacturer,
       engineCount: spec.engineCount,
@@ -203,7 +182,6 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
     airliner.root.position.set(0, 1.35, 10);
     scene.add(airliner.root);
 
-    // Resize handling
     const ro = new ResizeObserver(() => {
       if (!container) return;
       const w = container.clientWidth;
@@ -228,17 +206,18 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
 
         if (s.cleared) {
           const drag = (s.gearDown ? 0.015 : 0.008) + (s.flaps > 0 ? 0.007 : 0);
-          const climbDrag = Math.max(0, s.pitch) * 0.42;
-          const thrustAccel = (s.throttle / 100) * 19.8 - drag * s.ias - climbDrag;
+          const climbDrag = Math.max(0, s.pitch) * 0.4;
+          const thrustAccel = (s.throttle / 100) * 20.5 - drag * s.ias - climbDrag;
           s.ias = Math.max(0, Math.min(260, s.ias + thrustAccel * dt));
 
           if (s.alt === 0 && s.ias < route.vrKts - 18) {
             s.pitch += (0 - s.pitch) * 6 * dt;
           } else {
-            if (s.pitchHold === 1) s.pitch = Math.min(22, s.pitch + 14 * dt);
-            else if (s.pitchHold === -1) s.pitch = Math.max(-4, s.pitch - 14 * dt);
-            else if (s.alt > 0) {
-              s.pitch += (Math.min(14, Math.max(4, s.pitch)) - s.pitch) * 0.25 * dt;
+            if (s.pitchHold === 1) s.pitch = Math.min(20, s.pitch + 14 * dt);
+            else if (s.pitchHold === -1) s.pitch = Math.max(-3, s.pitch - 14 * dt);
+            else if (s.alt > 20) {
+              // Gentle auto-climb trim toward +12° when user releases yoke so they can tap Gear/Flaps easily!
+              s.pitch += (12 - s.pitch) * 0.85 * dt;
             }
           }
 
@@ -248,22 +227,18 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
             if (s.ias >= liftSpeed && s.pitch >= 5) s.alt = 2;
             if (s.pitch > 18 && !s.tailstrikeWarned) {
               s.tailstrikeWarned = true;
-              s.penalties += 12;
+              s.penalties += 10;
               soundEngine.playAlert();
-              setCallout('CAUTION: Pitch angle too steep near ground — avoid tailstrike! Aim for +14°.');
-              setCalloutTone('danger');
             }
             if (s.runwayDist >= 3000) {
               s.overrun = true;
               soundEngine.playAlert();
               soundEngine.stopEngine();
               setOverrun(true);
-              setCallout('Runway overrun! Rotate smoothly at VR (' + route.vrKts + ' kts) with Flaps 10°.');
-              setCalloutTone('danger');
             }
           } else {
             s.runwayDist += s.ias * 0.5144 * dt;
-            const effectiveLift = (s.pitch - 1.5) * (s.ias / 145) * 240;
+            const effectiveLift = (s.pitch - 1.2) * (s.ias / 145) * 245;
             s.vs = Math.max(-1500, Math.min(4200, effectiveLift));
             s.alt = Math.max(0, s.alt + (s.vs / 60) * dt);
           }
@@ -271,44 +246,25 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
           if (!s.v1Called && s.ias >= route.v1Kts) {
             s.v1Called = true;
             soundEngine.speak('V 1', 'gpws');
-            setCallout(`V1 (${route.v1Kts} kts) — Committed to takeoff! Pull NOSE UP smoothly at VR (${route.vrKts} kts).`);
-            setCalloutTone('info');
           }
           if (!s.vrCalled && s.ias >= route.vrKts) {
             s.vrCalled = true;
             soundEngine.speak('Rotate!', 'gpws');
-            setCallout(`ROTATE (${route.vrKts} kts)! Hold NOSE UP (↑ or W) to lift off cleanly to +14°!`);
-            setCalloutTone('warn');
           }
           if (!s.posRateCalled && s.alt >= 350 && s.vs > 300) {
             s.posRateCalled = true;
             soundEngine.speak('Positive rate, gear up!', 'gpws');
-            setCallout('Positive Rate of Climb! Tap GEAR UP (G) to watch the 3D landing gear retract!');
-            setCalloutTone('good');
-          }
-          if (!s.flapsPrompted && s.alt >= 1250 && !s.gearDown) {
-            s.flapsPrompted = true;
-            setCallout('Passing 1,250 ft AGL — Retract FLAPS UP (F) and climb through 2,400 ft!');
-            setCalloutTone('good');
           }
 
-          if (s.alt >= 2400) {
-            if (s.gearDown || s.flaps > 0) {
-              setCallout('Clean up the aircraft! Retract GEAR UP and FLAPS UP to enter Cruise.');
-              setCalloutTone('warn');
-            } else {
-              s.done = true;
-              soundEngine.stopEngine();
-              soundEngine.playSuccess();
-              setCompleted(true);
-              setCallout(`Climb established passing 2,400 ft! Departure ATC hands you over to Center for FL${Math.round(route.cruiseAltFt / 100)}.`);
-              setCalloutTone('good');
-            }
+          if (s.alt >= 2400 && !s.gearDown && s.flaps === 0) {
+            s.done = true;
+            soundEngine.stopEngine();
+            soundEngine.playSuccess();
+            setCompleted(true);
           }
         }
       }
 
-      // Update 3D Airliner position & animations (1 Three.js unit = ~9 meters)
       const planeZ = 10 - s.runwayDist * 0.11;
       const planeY = 1.35 + s.alt * 0.06;
       airliner.root.position.set(0, planeY, planeZ);
@@ -324,10 +280,8 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
         spoilersUp: false,
       });
 
-      // Keep sky centered on aircraft
       sky.position.set(0, planeY, planeZ);
 
-      // Update Camera based on Camera Mode
       const shake = s.alt === 0 && s.ias > 40 ? Math.sin(timeSec * 42) * 0.03 * (s.ias / 140) : 0;
       if (s.camMode === 'chase') {
         camera.position.set(0 + shake, planeY + 4.2 - s.pitch * 0.06, planeZ + 14.5);
@@ -337,7 +291,6 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
         camera.position.set(0, planeY + 0.72 + shake, planeZ - 3.6);
         camera.lookAt(0, planeY + 0.72 + Math.sin(pitchRad) * 60, planeZ - 64);
       } else {
-        // Wing view
         camera.position.set(8.5, planeY + 2.2, planeZ + 5.5);
         camera.lookAt(0, planeY + 0.4, planeZ - 8);
       }
@@ -370,14 +323,80 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
     };
   }, [route]);
 
-  const cycleCamera = () => {
-    soundEngine.playClick();
-    setCamMode((m) => (m === 'chase' ? 'cockpit' : m === 'cockpit' ? 'wing' : 'chase'));
-  };
+  // Compute crystal-clear current guided step (1..6)
+  const step1Done = flaps === 10 || hud.alt > 800;
+  const step2Done = cleared;
+  const step3Done = cleared && throttle >= 90;
+  const step4Done = hud.alt >= 80;
+  const step5Done = hud.alt >= 300 && !gearDown;
+  const step6Done = step5Done && flaps === 0;
+
+  let activeStep = 1;
+  if (!step1Done) activeStep = 1;
+  else if (!step2Done) activeStep = 2;
+  else if (!step3Done && hud.alt === 0) activeStep = 3;
+  else if (!step4Done) activeStep = 4;
+  else if (!step5Done) activeStep = 5;
+  else if (!step6Done) activeStep = 6;
+  else activeStep = 7;
+
+  // Dynamic single-line center prompt right inside the 3D viewport!
+  let livePrompt = 'Step 1: Tap FLAPS 10° below';
+  let promptTone: 'info' | 'warn' | 'good' | 'danger' = 'info';
+
+  if (overrun) {
+    livePrompt = 'Runway Overrun! Tap Reset Runway below';
+    promptTone = 'danger';
+  } else if (completed) {
+    livePrompt = 'Climb Complete (2,400 ft)! Ready for Cruise ✓';
+    promptTone = 'good';
+  } else if (activeStep === 1) {
+    livePrompt = 'Step 1: Tap "SET FLAPS 10°"';
+  } else if (activeStep === 2) {
+    livePrompt = 'Step 2: Tap "GET TOWER CLEARANCE"';
+  } else if (activeStep === 3) {
+    livePrompt = 'Step 3: Tap "TOGA 100%" to accelerate!';
+    promptTone = 'warn';
+  } else if (activeStep === 4) {
+    if (hud.ias < route.vrKts) {
+      livePrompt = `Accelerating (${hud.ias}/${route.vrKts} kt) — Wait for VR...`;
+    } else {
+      livePrompt = 'ROTATE NOW! Hold "PULL UP ↑" to lift off!';
+      promptTone = 'warn';
+    }
+  } else if (activeStep === 5) {
+    if (hud.alt < 320) {
+      livePrompt = 'Airborne! Climbing steadily (+12°)...';
+      promptTone = 'good';
+    } else {
+      livePrompt = 'Step 5: Positive Rate — Tap "GEAR UP"!';
+      promptTone = 'warn';
+    }
+  } else if (activeStep === 6) {
+    if (hud.alt < 1100) {
+      livePrompt = `Climbing (${hud.alt} ft) — Retract Flaps above 1,100 ft`;
+      promptTone = 'good';
+    } else {
+      livePrompt = 'Step 6: Tap "FLAPS UP (0°)"!';
+      promptTone = 'warn';
+    }
+  } else {
+    livePrompt = `Clean Climb! Reaching 2,400 ft (${hud.alt} ft)...`;
+    promptTone = 'good';
+  }
+
+  const stepsList = [
+    { num: 1, label: 'Flaps 10°', done: step1Done },
+    { num: 2, label: 'ATC Clear', done: step2Done },
+    { num: 3, label: 'TOGA 100%', done: step3Done },
+    { num: 4, label: `Pull Up @ ${route.vrKts}kt`, done: step4Done },
+    { num: 5, label: 'Gear Up', done: step5Done },
+    { num: 6, label: 'Flaps Up', done: step6Done },
+  ];
 
   const finishStage = () => {
     soundEngine.playSuccess();
-    const score = Math.max(68, 100 - simRef.current.penalties);
+    const score = Math.max(70, 100 - simRef.current.penalties);
     onComplete({
       takeoffScore: score,
       note:
@@ -388,72 +407,80 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div className="stage-banner">
-        <div>
-          <span className="badge badge-cyan" style={{ marginBottom: 6 }}>STAGE 4 OF 6 • 3D RUNWAY {route.origin.runway} TAKEOFF</span>
-          <h2>3D Runway Takeoff Roll, V1/VR Rotation &amp; Climb</h2>
-          <p>
-            Set Flaps 10°, get Tower clearance, push Throttle to 100% TOGA, rotate smoothly at <strong>{route.vrKts} kts</strong>, then retract Gear &amp; Flaps!
-          </p>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* Compact 1-Row Header */}
+      <div className="compact-flight-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span className="badge badge-cyan">STAGE 4 • 3D TAKEOFF</span>
+          <strong className="display" style={{ fontSize: '0.98rem' }}>
+            Runway {route.origin.runway} ({route.origin.iata})
+          </strong>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <span className="badge badge-amber">V1 {route.v1Kts} KT</span>
-          <span className="badge badge-emerald">VR {route.vrKts} KT</span>
-          <button className="icon-btn active" onClick={cycleCamera} title="Switch 3D Camera (C)">
-            <Camera size={14} /> {camMode === 'chase' ? 'Chase 3D' : camMode === 'cockpit' ? 'Cockpit POV' : 'Wing Cam'}
-          </button>
-        </div>
+        <button
+          className="icon-btn active"
+          onClick={() => {
+            soundEngine.playClick();
+            setCamMode((m) => (m === 'chase' ? 'cockpit' : m === 'cockpit' ? 'wing' : 'chase'));
+          }}
+        >
+          <Camera size={14} /> {camMode === 'chase' ? 'Chase 3D' : camMode === 'cockpit' ? 'Cockpit' : 'Wing Cam'}
+        </button>
       </div>
 
-      {/* Live Pilot Callout Bar */}
-      <div className={`instructor-bar ${calloutTone === 'info' ? '' : calloutTone}`}>
-        <Gauge size={18} color="var(--cyan)" style={{ flexShrink: 0, marginTop: 2 }} />
-        <span><strong>Flight Instructor:</strong> {callout}</span>
+      {/* Live 6-Step Guided Checklist */}
+      <div className="guided-steps-bar">
+        {stepsList.map((st) => (
+          <span key={st.num} className={`g-step ${st.done ? 'done' : activeStep === st.num ? 'active' : ''}`}>
+            {st.done ? <Check size={12} /> : <span>{st.num}.</span>}
+            {st.label}
+          </span>
+        ))}
       </div>
 
-      {/* 3D WebGL Viewport + Glass-Cockpit HUD Overlay */}
-      <div className="canvas-frame" style={{ height: 'clamp(280px, 44vw, 410px)' }}>
+      {/* 3D WebGL Viewport + Minimal High-Clarity HUD */}
+      <div className="canvas-frame" style={{ height: 'clamp(265px, 42vw, 395px)' }}>
         <div ref={mountRef} style={{ width: '100%', height: '100%' }} />
 
-        {/* HUD Top-Left: Airspeed & V-Speeds */}
+        {/* Top-Left: Airspeed + VR Progress */}
         <div className="hud-overlay hud-tl">
-          <div className="hud-box">
-            <span className="hud-lbl">AIRSPEED (VR {route.vrKts})</span>
+          <div className="hud-box" style={{ minWidth: 112 }}>
+            <span className="hud-lbl">SPEED (VR {route.vrKts})</span>
             <span className="hud-val" style={{ color: hud.ias >= route.vrKts ? 'var(--emerald)' : 'var(--cyan)' }}>
               {hud.ias} KT
             </span>
-          </div>
-          <div className="hud-box">
-            <span className="hud-lbl">PITCH / THRUST</span>
-            <span className="hud-val">{hud.pitch}° • {throttle}%</span>
+            <div className="progress-track" style={{ height: 4, marginTop: 4 }}>
+              <div
+                className="progress-fill"
+                style={{ width: `${Math.min(100, Math.round((hud.ias / route.vrKts) * 100))}%` }}
+              />
+            </div>
           </div>
         </div>
 
-        {/* HUD Top-Right: Altitude & Climb Goal */}
+        {/* Top-Right: Altitude + Pitch */}
         <div className="hud-overlay hud-tr">
-          <div className="hud-box" style={{ textAlign: 'right' }}>
-            <span className="hud-lbl">ALT AGL (GOAL 2,400)</span>
+          <div className="hud-box" style={{ textAlign: 'right', minWidth: 112 }}>
+            <span className="hud-lbl">ALT / GOAL 2,400</span>
             <span className="hud-val" style={{ color: hud.alt >= 2400 ? 'var(--emerald)' : '#f8fafc' }}>
               {hud.alt} FT
             </span>
-          </div>
-          <div className="hud-box" style={{ textAlign: 'right' }}>
-            <span className="hud-lbl">VERT SPEED</span>
-            <span className="hud-val" style={{ color: hud.vs > 200 ? 'var(--emerald)' : 'var(--amber)' }}>
-              {hud.vs >= 0 ? '+' : ''}{hud.vs} FPM
-            </span>
+            <span className="hud-lbl" style={{ color: 'var(--amber)' }}>PITCH {hud.pitch}°</span>
           </div>
         </div>
 
-        {/* HUD Bottom Runway Remaining Bar (while on runway) */}
+        {/* Center Live Step Prompt (Eyes stay on 3D plane!) */}
+        <div className={`hud-center-prompt ${promptTone === 'info' ? '' : promptTone}`}>
+          {livePrompt}
+        </div>
+
+        {/* Bottom Runway Remaining Strip */}
         {hud.alt === 0 && (
-          <div className="hud-bottom-bar">
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', fontFamily: 'var(--font-mono)', marginBottom: 3 }}>
-              <span>RWY {route.origin.runway} REMAINING</span>
+          <div className="hud-bottom-bar" style={{ padding: '4px 10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', fontFamily: 'var(--font-mono)', marginBottom: 2 }}>
+              <span>RWY {route.origin.runway} LEFT</span>
               <span>{hud.rwyLeftM} m</span>
             </div>
-            <div className="progress-track" style={{ height: 7 }}>
+            <div className="progress-track" style={{ height: 5 }}>
               <div
                 className="progress-fill"
                 style={{
@@ -466,26 +493,82 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
         )}
       </div>
 
+      {/* Overrun or Stage Complete CTA */}
       {overrun && (
         <button className="btn btn-amber btn-full" onClick={resetRunway}>
-          <RotateCcw size={18} /> Reset Aircraft on Runway {route.origin.runway} Threshold
+          <RotateCcw size={18} /> Reset Aircraft on Runway {route.origin.runway}
         </button>
       )}
 
       {completed && (
-        <button className="btn btn-emerald btn-full" onClick={finishStage}>
-          Climb Established — Hand Over to Center ATC for 3D Cruise <ChevronRight size={18} />
+        <button className="btn btn-emerald btn-full btn-spotlight" onClick={finishStage}>
+          Climb Established — Proceed to 3D Cruise <ChevronRight size={18} />
         </button>
       )}
 
-      {/* Cockpit Controls */}
-      <div className="flight-controls-grid">
+      {/* Clean 2-Column Guided Cockpit Deck */}
+      <div className="flight-deck-2col">
+        {/* Left: Primary Flying (Pitch Yoke + Thrust) */}
         <div className="control-box">
           <div className="control-label">
-            <span>THROTTLE QUADRANT</span>
-            <span className="mono" style={{ color: throttle >= 90 ? 'var(--emerald)' : 'var(--cyan)' }}>
-              {throttle}% {throttle >= 95 ? 'TOGA' : throttle === 0 ? 'IDLE' : 'CLB'}
+            <span>YOKE &amp; THRUST</span>
+            <span className="mono" style={{ color: 'var(--cyan)' }}>
+              N1 {throttle}% • PITCH {hud.pitch}°
             </span>
+          </div>
+
+          <div className="pitch-pad">
+            <button
+              className={`pitch-btn ${pitchHold === 1 ? 'pressed' : ''} ${
+                activeStep === 4 && hud.ias >= route.vrKts ? 'btn-spotlight' : ''
+              }`}
+              style={{ minHeight: 56 }}
+              disabled={!cleared || completed}
+              onPointerDown={() => setPitchHold(1)}
+              onPointerUp={() => setPitchHold(0)}
+              onPointerLeave={() => setPitchHold(0)}
+            >
+              <ArrowUp size={20} />
+              <span>HOLD PULL UP</span>
+            </button>
+            <button
+              className={`pitch-btn ${pitchHold === -1 ? 'pressed' : ''}`}
+              style={{ minHeight: 56 }}
+              disabled={!cleared || completed}
+              onPointerDown={() => setPitchHold(-1)}
+              onPointerUp={() => setPitchHold(0)}
+              onPointerLeave={() => setPitchHold(0)}
+            >
+              <ArrowDown size={20} />
+              <span>NOSE DOWN</span>
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
+            <button
+              className="btn btn-ghost"
+              style={{ flex: 1, minHeight: 38, fontSize: '0.78rem', padding: '6px' }}
+              disabled={!cleared || completed}
+              onClick={() => { soundEngine.playClick(); setThrottle(0); }}
+            >
+              IDLE 0%
+            </button>
+            <button
+              className="btn btn-ghost"
+              style={{ flex: 1, minHeight: 38, fontSize: '0.78rem', padding: '6px' }}
+              disabled={!cleared || completed}
+              onClick={() => { soundEngine.playClick(); setThrottle(60); }}
+            >
+              CLIMB 60%
+            </button>
+            <button
+              className={`btn btn-primary ${activeStep === 3 ? 'btn-spotlight' : ''}`}
+              style={{ flex: 1.4, minHeight: 38, fontSize: '0.8rem', padding: '6px' }}
+              disabled={!cleared || completed}
+              onClick={() => { soundEngine.playClick(); setThrottle(100); }}
+            >
+              TOGA 100%
+            </button>
           </div>
           <input
             type="range"
@@ -496,91 +579,70 @@ export const TakeoffStage: React.FC<TakeoffStageProps> = ({ route, onComplete })
             disabled={!cleared || completed}
             onChange={(e) => setThrottle(Number(e.target.value))}
           />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              className="btn btn-ghost"
-              style={{ flex: 1, minHeight: 38, fontSize: '0.8rem' }}
-              disabled={!cleared || completed}
-              onClick={() => { soundEngine.playClick(); setThrottle(0); }}
-            >
-              IDLE 0%
-            </button>
-            <button
-              className="btn btn-primary"
-              style={{ flex: 1, minHeight: 38, fontSize: '0.8rem' }}
-              disabled={!cleared || completed}
-              onClick={() => { soundEngine.playClick(); setThrottle(100); }}
-            >
-              TOGA 100%
-            </button>
-          </div>
         </div>
 
-        <div className="control-box">
+        {/* Right: 3 Numbered Action Switches (Next Step Spotlights!) */}
+        <div className="control-box" style={{ justifyContent: 'space-between' }}>
           <div className="control-label">
-            <span>FLIGHT YOKE (OR ↑ / ↓ KEYS)</span>
-            <span className="mono">{hud.pitch}° PITCH</span>
+            <span>CHECKLIST SWITCHES</span>
+            <span className="mono" style={{ color: 'var(--emerald)' }}>FOLLOW GLOW</span>
           </div>
-          <div className="pitch-pad">
-            <button
-              className={`pitch-btn ${pitchHold === 1 ? 'pressed' : ''}`}
-              disabled={!cleared || completed}
-              onPointerDown={() => setPitchHold(1)}
-              onPointerUp={() => setPitchHold(0)}
-              onPointerLeave={() => setPitchHold(0)}
-            >
-              <ArrowUp size={20} />
-              <span>NOSE UP</span>
-            </button>
-            <button
-              className={`pitch-btn ${pitchHold === -1 ? 'pressed' : ''}`}
-              disabled={!cleared || completed}
-              onPointerDown={() => setPitchHold(-1)}
-              onPointerUp={() => setPitchHold(0)}
-              onPointerLeave={() => setPitchHold(0)}
-            >
-              <ArrowDown size={20} />
-              <span>NOSE DOWN</span>
-            </button>
-          </div>
-        </div>
 
-        <div className="control-box">
-          <div className="control-label">
-            <span>CONFIG &amp; TOWER CLEARANCE</span>
-            <span className="mono">{hud.alt} FT</span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <button
-              className={`btn ${flaps === 10 ? 'btn-amber' : 'btn-ghost'}`}
-              style={{ minHeight: 42, fontSize: '0.8rem', padding: '8px' }}
-              onClick={() => {
-                soundEngine.playClick();
-                setFlaps((f) => (f === 0 ? 10 : 0));
-              }}
-            >
-              FLAPS: {flaps === 10 ? '10° TO' : '0° UP'}
-            </button>
-            <button
-              className={`btn ${gearDown ? 'btn-emerald' : 'btn-ghost'}`}
-              style={{ minHeight: 42, fontSize: '0.8rem', padding: '8px' }}
-              disabled={hud.alt < 120}
-              onClick={() => {
-                soundEngine.playClick();
-                setGearDown((g) => !g);
-              }}
-            >
-              GEAR: {gearDown ? 'DOWN' : 'UP'}
-            </button>
-          </div>
           <button
-            className={`btn ${cleared ? 'btn-emerald' : 'btn-primary'}`}
-            style={{ minHeight: 40, fontSize: '0.82rem' }}
+            className={`btn ${
+              activeStep === 1 || (activeStep === 6 && hud.alt >= 1100)
+                ? 'btn-amber btn-spotlight'
+                : flaps === 10
+                ? 'btn-emerald'
+                : 'btn-ghost'
+            }`}
+            style={{ width: '100%', minHeight: 44 }}
+            onClick={() => {
+              soundEngine.playClick();
+              setFlaps((f) => (f === 0 ? 10 : 0));
+            }}
+          >
+            {flaps === 0
+              ? activeStep <= 3
+                ? '1. SET FLAPS 10° (TAKEOFF)'
+                : 'FLAPS: 0° UP ✓'
+              : activeStep === 6
+              ? '6. RETRACT FLAPS UP (0°)'
+              : 'FLAPS: 10° TO ✓'}
+          </button>
+
+          <button
+            className={`btn ${
+              cleared ? 'btn-emerald' : activeStep === 2 ? 'btn-primary btn-spotlight' : 'btn-ghost'
+            }`}
+            style={{ width: '100%', minHeight: 44 }}
             disabled={cleared}
             onClick={handleRequestClearance}
           >
             <Radio size={16} />
-            {cleared ? 'Tower Cleared for Takeoff ✓' : `Request Tower Clearance (${route.towerFreq})`}
+            {cleared ? '2. TOWER CLEARED FOR TAKEOFF ✓' : `2. GET TOWER CLEARANCE (${route.towerFreq})`}
+          </button>
+
+          <button
+            className={`btn ${
+              !gearDown
+                ? 'btn-emerald'
+                : activeStep === 5 && hud.alt >= 320
+                ? 'btn-primary btn-spotlight'
+                : 'btn-ghost'
+            }`}
+            style={{ width: '100%', minHeight: 44 }}
+            disabled={hud.alt < 120 || !gearDown}
+            onClick={() => {
+              soundEngine.playClick();
+              setGearDown(false);
+            }}
+          >
+            {!gearDown
+              ? '5. LANDING GEAR: UP ✓'
+              : hud.alt >= 320
+              ? '5. RETRACT LANDING GEAR UP'
+              : 'GEAR: DOWN (WAIT FOR LIFTOFF)'}
           </button>
         </div>
       </div>

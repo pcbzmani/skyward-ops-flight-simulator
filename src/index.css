@@ -979,6 +979,237 @@ button:disabled {
   transition: top 0.08s linear;
 }
 
+/* === AUTHENTIC FLIGHT DECK COCKPIT UI (STAGE 3) === */
+.cockpit-shell {
+  background: linear-gradient(180deg, #151e2c 0%, #0d1420 55%, #111926 100%);
+  border: 2px solid #2b3a50;
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 36px rgba(0, 0, 0, 0.65),
+    0 18px 40px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cockpit-bezel {
+  background: linear-gradient(180deg, #1b2535 0%, #131b28 100%);
+  border: 1px solid #33455e;
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.cockpit-engraved-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+/* Korry-style Illuminated Cockpit Pushbuttons */
+.korry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 620px) {
+  .korry-grid {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+
+.korry-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 6px;
+  min-height: 76px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border: 2px solid #334155;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.07),
+    0 3px 0 #070b13;
+  color: #e2e8f0;
+  text-align: center;
+  transition: transform 0.08s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.korry-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #070b13;
+}
+
+.korry-btn.on {
+  border-color: #34d399;
+  background: linear-gradient(180deg, #122826 0%, #091716 100%);
+}
+
+.korry-cap {
+  width: 100%;
+  padding: 4px 3px;
+  border-radius: 4px;
+  background: #060a12;
+  border: 1px solid #263449;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.korry-cap.off-light {
+  color: #fbbf24;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.7);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.korry-cap.on-light {
+  color: #34d399;
+  text-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+  border-color: rgba(52, 211, 153, 0.6);
+  background: rgba(16, 185, 129, 0.14);
+}
+
+/* 3-Screen Glass Cockpit Main Instrument Panel */
+.glass-panel-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 860px) {
+  .glass-panel-grid {
+    grid-template-columns: 0.85fr 0.95fr 1.35fr;
+  }
+}
+
+.cockpit-crt {
+  position: relative;
+  background: #030710;
+  border: 3px solid #243247;
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow:
+    inset 0 0 22px rgba(0, 0, 0, 0.95),
+    0 0 0 1px #090e17;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 215px;
+  overflow: hidden;
+}
+
+.cockpit-crt.dark {
+  background: #04060b;
+}
+
+.cockpit-crt-title {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #64748b;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+/* Center Pedestal Radio Stack */
+.rmp-led-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.8fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rmp-led-box {
+  background: #04080f;
+  border: 2px solid #263449;
+  border-radius: 7px;
+  padding: 6px 8px;
+  text-align: center;
+}
+
+.rmp-led-digits {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #fbbf24;
+  text-shadow: 0 0 10px rgba(251, 191, 36, 0.65);
+}
+
+.rmp-led-digits.cyan {
+  color: #38bdf8;
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+}
+
+.rmp-led-digits.off {
+  color: #1e293b;
+  text-shadow: none;
+}
+
+/* Glareshield Master Caution / Status Strip */
+.glareshield-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #0b1019 0%, #172132 100%);
+  border: 1px solid #33455e;
+  border-bottom: 3px solid #06090f;
+}
+
+.annunciator-pill {
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border: 1px solid #243247;
+  background: #0a101b;
+  color: #475569;
+}
+
+.annunciator-pill.amber {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: #fbbf24;
+  color: #fde68a;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
+}
+
+.annunciator-pill.green {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: #34d399;
+  color: #a7f3d0;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.3);
+}
+
+.annunciator-pill.cyan {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  color: #bae6fd;
+}
+
 @media (max-width: 480px) {
   .hide-xs {
     display: none;
